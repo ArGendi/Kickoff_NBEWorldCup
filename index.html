@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kickoff — World Cup Predictions</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --pitch:#0b6e3b; --pitch-dark:#085029; --line:#e8f5ec;
+    --ink:#0a1f14; --paper:#f6f4ec; --card:#ffffff;
+    --gold:#f2b705; --gold-deep:#d99e00; --muted:#6b7d72;
+    --shadow:0 2px 0 rgba(8,80,41,.08),0 12px 28px -12px rgba(8,80,41,.35);
+    --r:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:var(--paper);color:var(--ink);
+    -webkit-tap-highlight-color:transparent;padding-bottom:78px;
+  }
+  h1,h2,h3{font-weight:800;letter-spacing:-.02em}
+  .wrap{max-width:680px;margin:0 auto;padding:16px}
+
+  /* HEADER */
+  header{
+    background:linear-gradient(160deg,var(--pitch),var(--pitch-dark));
+    color:#fff;padding:22px 16px 26px;position:relative;overflow:hidden;
+  }
+  header::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;
+    background:repeating-linear-gradient(transparent,transparent 8px,rgba(255,255,255,.18) 8px,rgba(255,255,255,.18) 16px)}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+  .brand{font-size:1.5rem;font-weight:800;display:flex;align-items:center;gap:9px}
+  .brand .ball{width:26px;height:26px;border-radius:50%;background:#fff;
+    background-image:radial-gradient(circle at 30% 30%,#fff 40%,#dfe6e0);
+    box-shadow:inset 0 0 0 2px var(--ink),0 2px 6px rgba(0,0,0,.3);position:relative}
+  .who{font-size:.82rem;text-align:right;opacity:.95}
+  .who b{display:block;font-size:.95rem}
+  .ghost{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);
+    color:#fff;border-radius:8px;padding:5px 10px;font-size:.75rem;cursor:pointer;margin-top:4px}
+
+  /* AUTH */
+  .auth-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(160deg,var(--pitch),var(--pitch-dark));padding:20px}
+  .auth-card{background:var(--card);border-radius:18px;padding:30px 26px;width:100%;max-width:380px;box-shadow:var(--shadow)}
+  .auth-card .brand{color:var(--ink);justify-content:center;margin-bottom:6px;font-size:1.7rem}
+  .auth-card .brand .ball{box-shadow:inset 0 0 0 2px var(--ink),0 2px 6px rgba(0,0,0,.15)}
+  .tag{text-align:center;color:var(--muted);font-size:.9rem;margin-bottom:22px}
+  label{display:block;font-size:.78rem;font-weight:700;color:var(--muted);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.04em}
+  input{width:100%;padding:12px 13px;border:1.5px solid #dfe6e0;border-radius:10px;font-size:1rem;font-family:inherit}
+  input:focus{outline:none;border-color:var(--pitch);box-shadow:0 0 0 3px rgba(11,110,59,.12)}
+  .btn{width:100%;padding:13px;border:none;border-radius:10px;font-size:1rem;font-weight:800;
+    cursor:pointer;background:var(--gold);color:var(--ink);margin-top:18px;transition:.15s}
+  .btn:hover{background:var(--gold-deep)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn-pitch{background:var(--pitch);color:#fff}
+  .btn-pitch:hover{background:var(--pitch-dark)}
+  .switch{text-align:center;margin-top:16px;font-size:.88rem;color:var(--muted)}
+  .switch a{color:var(--pitch);font-weight:700;cursor:pointer;text-decoration:none}
+  .msg{font-size:.85rem;padding:10px 12px;border-radius:8px;margin-top:14px;display:none}
+  .msg.err{background:#fdecec;color:#b42318;display:block}
+  .msg.ok{background:#e7f6ec;color:#0b6e3b;display:block}
+
+  /* TABS */
+  nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);
+    border-top:1px solid #e4ebe6;display:flex;z-index:50;box-shadow:0 -4px 16px rgba(0,0,0,.05)}
+  nav button{flex:1;background:none;border:none;padding:9px 4px 8px;cursor:pointer;
+    color:var(--muted);font-size:.68rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button .ic{font-size:1.25rem;line-height:1}
+  nav button.active{color:var(--pitch)}
+
+  /* CARDS */
+  .card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+  .section-title{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 12px}
+  .section-title h2{font-size:1.15rem}
+  .pill{font-size:.72rem;font-weight:700;background:var(--line);color:var(--pitch);padding:4px 10px;border-radius:99px}
+
+  .match-head{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:4px}
+  .team{flex:1;text-align:center;font-weight:800;font-size:1.05rem}
+  .team.away{text-align:center}
+  .vs{color:var(--muted);font-weight:800;font-size:.8rem}
+  .meta{text-align:center;font-size:.78rem;color:var(--muted);margin-bottom:12px}
+  .score-row{display:flex;align-items:center;justify-content:center;gap:10px}
+  .score-row input{width:60px;text-align:center;font-size:1.4rem;font-weight:800;padding:8px}
+  .dash{font-weight:800;color:var(--muted)}
+  .locked-badge{font-size:.72rem;color:#b42318;font-weight:700;text-align:center;margin-top:8px}
+  .final{text-align:center;margin-top:10px;font-size:.85rem}
+  .final b{font-size:1.3rem;color:var(--pitch)}
+  .your-pred{text-align:center;font-size:.82rem;color:var(--muted);margin-top:8px;padding-top:8px;border-top:1px dashed #e4ebe6}
+  .earned{color:var(--gold-deep);font-weight:800}
+
+  .row2{display:flex;gap:8px}
+  .row2 input{flex:1}
+  .small{font-size:.8rem;color:var(--muted)}
+
+  /* SCOREBOARD */
+  .lb-row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #eef3f0}
+  .lb-row:last-child{border-bottom:none}
+  .rank{width:30px;height:30px;border-radius:50%;background:var(--line);color:var(--pitch);
+    font-weight:800;display:flex;align-items:center;justify-content:center;font-size:.85rem;flex-shrink:0}
+  .rank.gold{background:var(--gold);color:var(--ink)}
+  .rank.slv{background:#d8dee3;color:#475}
+  .rank.brz{background:#e8c39a;color:#6b4423}
+  .lb-name{flex:1;font-weight:700}
+  .lb-name .me{font-size:.7rem;color:var(--pitch);font-weight:800}
+  .lb-pts{font-weight:800;color:var(--pitch)}
+  .lb-pts span{font-size:.7rem;color:var(--muted);font-weight:600}
+
+  .empty{text-align:center;color:var(--muted);padding:30px 16px;font-size:.92rem}
+  .scoring-note{background:var(--line);border-radius:10px;padding:12px 14px;font-size:.82rem;color:var(--pitch-dark);margin-bottom:14px;line-height:1.5}
+  .scoring-note b{color:var(--ink)}
+  .hidden{display:none!important}
+  .spin{text-align:center;padding:40px;color:var(--muted)}
+  .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--ink);
+    color:#fff;padding:11px 18px;border-radius:10px;font-size:.88rem;font-weight:600;z-index:99;
+    opacity:0;transition:.25s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="authScreen" class="auth-screen">
+  <div class="auth-card">
+    <div class="brand"><span class="ball"></span>Kickoff</div>
+    <p class="tag">Predict the matches. Climb the table.</p>
+
+    <div id="loginForm">
+      <label>Email</label>
+      <input id="li_email" type="email" placeholder="you@email.com" autocomplete="email">
+      <label>Password</label>
+      <input id="li_pass" type="password" placeholder="••••••••" autocomplete="current-password">
+      <button class="btn btn-pitch" onclick="signIn()">Sign in</button>
+      <p class="switch">New here? <a onclick="showSignup()">Create an account</a></p>
+    </div>
+
+    <div id="signupForm" class="hidden">
+      <label>Nickname</label>
+      <input id="su_nick" type="text" placeholder="e.g. GoalMachine" maxlength="20">
+      <label>Email</label>
+      <input id="su_email" type="email" placeholder="you@email.com" autocomplete="email">
+      <label>Password</label>
+      <input id="su_pass" type="password" placeholder="6+ characters" autocomplete="new-password">
+      <button class="btn" onclick="signUp()">Create account</button>
+      <p class="switch">Already have one? <a onclick="showLogin()">Sign in</a></p>
+    </div>
+
+    <div id="authMsg" class="msg"></div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <header>
+    <div class="wrap">
+      <div class="brand"><span class="ball"></span>Kickoff</div>
+      <div class="who">
+        Playing as<b id="myNick">—</b>
+        <button class="ghost" onclick="signOut()">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- PREDICT TAB -->
+    <section id="tab-predict">
+      <div class="scoring-note">
+        <b>Scoring</b> — Exact score: <b>3 pts</b> · Correct winner/draw: <b>1 pt</b>.
+        Predictions lock at kickoff and stay private until the result is in.
+      </div>
+      <div class="section-title"><h2>Open matches</h2><span class="pill" id="openCount">0</span></div>
+      <div id="openMatches"><div class="spin">Loading…</div></div>
+    </section>
+
+    <!-- ADD TAB -->
+    <section id="tab-add" class="hidden">
+      <div class="section-title"><h2>Add a match</h2></div>
+      <div class="card">
+        <label>Home team</label>
+        <input id="m_home" placeholder="e.g. Brazil">
+        <label>Away team</label>
+        <input id="m_away" placeholder="e.g. Argentina">
+        <label>Kickoff (predictions lock at this time)</label>
+        <input id="m_time" type="datetime-local">
+        <button class="btn btn-pitch" onclick="addMatch()">Add match</button>
+        <p class="small" style="margin-top:10px">Anyone can add a match. Be sure the kickoff time is correct — it can't be predicted after that.</p>
+      </div>
+    </section>
+
+    <!-- RESULTS TAB -->
+    <section id="tab-results" class="hidden">
+      <div class="section-title"><h2>Enter final results</h2></div>
+      <p class="small" style="margin:0 2px 12px">Matches past kickoff that still need a final score. Entering a result awards points to everyone.</p>
+      <div id="needResult"><div class="spin">Loading…</div></div>
+      <div class="section-title"><h2>Finished</h2></div>
+      <div id="finished"></div>
+    </section>
+
+    <!-- SCOREBOARD TAB -->
+    <section id="tab-board" class="hidden">
+      <div class="section-title"><h2>Scoreboard</h2><span class="pill" id="playerCount">0 players</span></div>
+      <div class="card"><div id="leaderboard"><div class="spin">Loading…</div></div></div>
+    </section>
+
+  </main>
+
+  <nav>
+    <button class="active" data-tab="predict" onclick="go('predict')"><span class="ic">⚽</span>Predict</button>
+    <button data-tab="add" onclick="go('add')"><span class="ic">＋</span>Add</button>
+    <button data-tab="results" onclick="go('results')"><span class="ic">🏁</span>Results</button>
+    <button data-tab="board" onclick="go('board')"><span class="ic">🏆</span>Board</button>
+  </nav>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+/* ====== 1. CONFIG — paste your Supabase values here ====== */
+const SUPABASE_URL  = "https://xijajjbbxfawmomkkaia.supabase.co";
+const SUPABASE_ANON  = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhpamFqamJieGZhd21vbWtrYWlhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4MTI1MzYsImV4cCI6MjA5NzM4ODUzNn0.8qtZwX-R_9RnibVv3IgucOf0wQM8nMGIus34XPAil3A";
+/* ========================================================= */
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+let me = null;            // {id, nickname}
+let cache = { matches:[], myPreds:{} };
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2200);}
+function authMsg(t,ok){const e=$('authMsg');e.textContent=t;e.className='msg '+(ok?'ok':'err');}
+function fmt(dt){return new Date(dt).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+function isLocked(dt){return new Date(dt) <= new Date();}
+
+/* ---------- auth UI ---------- */
+function showSignup(){$('loginForm').classList.add('hidden');$('signupForm').classList.remove('hidden');$('authMsg').className='msg';}
+function showLogin(){$('signupForm').classList.add('hidden');$('loginForm').classList.remove('hidden');$('authMsg').className='msg';}
+
+async function signUp(){
+  const nick=$('su_nick').value.trim(), email=$('su_email').value.trim(), pass=$('su_pass').value;
+  if(nick.length<2) return authMsg('Pick a nickname (2+ characters).');
+  if(!email||pass.length<6) return authMsg('Enter an email and a 6+ character password.');
+  authMsg('Creating your account…',true);
+  const {data,error}=await sb.auth.signUp({email,password:pass,options:{data:{nickname:nick}}});
+  if(error) return authMsg(error.message);
+  if(data.user){
+    // store profile (works whether or not email confirmation is on)
+    await sb.from('profiles').upsert({id:data.user.id, nickname:nick});
+  }
+  if(data.session){ boot(); }
+  else authMsg('Account created — check your email to confirm, then sign in.',true);
+}
+
+async function signIn(){
+  const email=$('li_email').value.trim(), pass=$('li_pass').value;
+  if(!email||!pass) return authMsg('Enter your email and password.');
+  authMsg('Signing in…',true);
+  const {error}=await sb.auth.signInWithPassword({email,password:pass});
+  if(error) return authMsg(error.message);
+  boot();
+}
+async function signOut(){await sb.auth.signOut();location.reload();}
+
+/* ---------- boot ---------- */
+async function boot(){
+  const {data:{user}}=await sb.auth.getUser();
+  if(!user){$('authScreen').classList.remove('hidden');$('app').classList.add('hidden');return;}
+  // ensure profile row + get nickname
+  let {data:prof}=await sb.from('profiles').select('nickname').eq('id',user.id).single();
+  if(!prof){
+    const nick=user.user_metadata?.nickname || ('Player'+user.id.slice(0,4));
+    await sb.from('profiles').upsert({id:user.id,nickname:nick});
+    prof={nickname:nick};
+  }
+  me={id:user.id,nickname:prof.nickname};
+  $('myNick').textContent=me.nickname;
+  $('authScreen').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  await loadAll();
+}
+
+/* ---------- tabs ---------- */
+function go(tab){
+  ['predict','add','results','board'].forEach(t=>{
+    $('tab-'+t).classList.toggle('hidden',t!==tab);
+  });
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  if(tab==='board') renderBoard();
+  if(tab==='results') renderResults();
+}
+
+/* ---------- data load ---------- */
+async function loadAll(){
+  const {data:matches}=await sb.from('matches').select('*').order('kickoff',{ascending:true});
+  const {data:preds}=await sb.from('predictions').select('*').eq('user_id',me.id);
+  cache.matches=matches||[];
+  cache.myPreds={};
+  (preds||[]).forEach(p=>cache.myPreds[p.match_id]=p);
+  renderPredict();
+  renderResults();
+}
+
+/* ---------- PREDICT ---------- */
+function renderPredict(){
+  const open=cache.matches.filter(m=>!isLocked(m.kickoff) && m.home_goals===null);
+  $('openCount').textContent=open.length;
+  const box=$('openMatches');
+  if(!open.length){box.innerHTML='<div class="empty">No open matches right now.<br>Add one from the ＋ tab.</div>';return;}
+  box.innerHTML=open.map(m=>{
+    const p=cache.myPreds[m.id];
+    return `<div class="card">
+      <div class="match-head"><div class="team">${esc(m.home_team)}</div><div class="vs">VS</div><div class="team away">${esc(m.away_team)}</div></div>
+      <div class="meta">🕒 ${fmt(m.kickoff)}</div>
+      <div class="score-row">
+        <input id="ph_${m.id}" type="number" min="0" inputmode="numeric" value="${p?p.home_pred:''}" placeholder="0">
+        <span class="dash">–</span>
+        <input id="pa_${m.id}" type="number" min="0" inputmode="numeric" value="${p?p.away_pred:''}" placeholder="0">
+      </div>
+      <button class="btn" onclick="savePred('${m.id}')">${p?'Update prediction':'Save prediction'}</button>
+    </div>`;
+  }).join('');
+}
+
+async function savePred(id){
+  const h=parseInt($('ph_'+id).value), a=parseInt($('pa_'+id).value);
+  if(isNaN(h)||isNaN(a)||h<0||a<0) return toast('Enter both scores');
+  const m=cache.matches.find(x=>x.id===id);
+  if(isLocked(m.kickoff)) return toast('Match already locked');
+  const row={match_id:id,user_id:me.id,home_pred:h,away_pred:a};
+  const {error}=await sb.from('predictions').upsert(row,{onConflict:'match_id,user_id'});
+  if(error) return toast('Error: '+error.message);
+  cache.myPreds[id]=row;
+  toast('Prediction saved 🔒');
+  renderPredict();
+}
+
+/* ---------- ADD ---------- */
+async function addMatch(){
+  const home=$('m_home').value.trim(), away=$('m_away').value.trim(), t=$('m_time').value;
+  if(!home||!away||!t) return toast('Fill in all fields');
+  const {error}=await sb.from('matches').insert({
+    home_team:home,away_team:away,kickoff:new Date(t).toISOString(),created_by:me.id
+  });
+  if(error) return toast('Error: '+error.message);
+  $('m_home').value='';$('m_away').value='';$('m_time').value='';
+  toast('Match added ⚽');
+  await loadAll();
+  go('predict');
+}
+
+/* ---------- RESULTS ---------- */
+function renderResults(){
+  const need=cache.matches.filter(m=>isLocked(m.kickoff) && m.home_goals===null);
+  const done=cache.matches.filter(m=>m.home_goals!==null);
+  $('needResult').innerHTML = need.length ? need.map(m=>`
+    <div class="card">
+      <div class="match-head"><div class="team">${esc(m.home_team)}</div><div class="vs">VS</div><div class="team away">${esc(m.away_team)}</div></div>
+      <div class="meta">Kicked off ${fmt(m.kickoff)}</div>
+      <div class="score-row">
+        <input id="rh_${m.id}" type="number" min="0" inputmode="numeric" placeholder="0">
+        <span class="dash">–</span>
+        <input id="ra_${m.id}" type="number" min="0" inputmode="numeric" placeholder="0">
+      </div>
+      <button class="btn btn-pitch" onclick="setResult('${m.id}')">Submit final result</button>
+    </div>`).join('') : '<div class="empty">Nothing waiting for a result.</div>';
+
+  $('finished').innerHTML = done.length ? done.map(m=>{
+    const p=cache.myPreds[m.id];
+    let earned='';
+    if(p){const pts=score(p.home_pred,p.away_pred,m.home_goals,m.away_goals);
+      earned=`<div class="your-pred">You predicted ${p.home_pred}–${p.away_pred} · <span class="earned">+${pts} pts</span></div>`;}
+    else earned=`<div class="your-pred">You didn't predict this one</div>`;
+    return `<div class="card">
+      <div class="match-head"><div class="team">${esc(m.home_team)}</div><div class="vs">VS</div><div class="team away">${esc(m.away_team)}</div></div>
+      <div class="final"><b>${m.home_goals} – ${m.away_goals}</b></div>${earned}</div>`;
+  }).join('') : '<div class="empty">No finished matches yet.</div>';
+}
+
+async function setResult(id){
+  const h=parseInt($('rh_'+id).value), a=parseInt($('ra_'+id).value);
+  if(isNaN(h)||isNaN(a)||h<0||a<0) return toast('Enter both scores');
+  const {error}=await sb.from('matches').update({home_goals:h,away_goals:a}).eq('id',id);
+  if(error) return toast('Error: '+error.message);
+  toast('Result saved — points awarded 🏁');
+  await loadAll();
+  renderResults();
+}
+
+/* ---------- SCORING ---------- */
+function score(ph,pa,ah,ag){
+  if(ph===ah && pa===ag) return 3;                       // exact
+  const ps=Math.sign(ph-pa), as=Math.sign(ah-ag);
+  return ps===as ? 1 : 0;                                // right winner/draw
+}
+
+/* ---------- SCOREBOARD ---------- */
+async function renderBoard(){
+  $('leaderboard').innerHTML='<div class="spin">Loading…</div>';
+  const {data:profiles}=await sb.from('profiles').select('id,nickname');
+  const {data:allPreds}=await sb.from('predictions').select('*');
+  const finished=cache.matches.filter(m=>m.home_goals!==null);
+  const fmap={}; finished.forEach(m=>fmap[m.id]=m);
+
+  const totals={}; (profiles||[]).forEach(p=>totals[p.id]={nick:p.nickname,pts:0});
+  (allPreds||[]).forEach(p=>{
+    const m=fmap[p.match_id]; if(!m||!totals[p.user_id]) return;
+    totals[p.user_id].pts += score(p.home_pred,p.away_pred,m.home_goals,m.away_goals);
+  });
+  const rows=Object.entries(totals).map(([id,v])=>({id,...v})).sort((a,b)=>b.pts-a.pts);
+  $('playerCount').textContent=rows.length+' player'+(rows.length===1?'':'s');
+  if(!rows.length){$('leaderboard').innerHTML='<div class="empty">No players yet.</div>';return;}
+  $('leaderboard').innerHTML=rows.map((r,i)=>{
+    const cls=i===0?'gold':i===1?'slv':i===2?'brz':'';
+    const meTag=r.id===me.id?'<span class="me"> · you</span>':'';
+    return `<div class="lb-row"><div class="rank ${cls}">${i+1}</div>
+      <div class="lb-name">${esc(r.nick)}${meTag}</div>
+      <div class="lb-pts">${r.pts} <span>pts</span></div></div>`;
+  }).join('');
+}
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ---------- start ---------- */
+if(SUPABASE_URL.startsWith('YOUR_')){
+  $('authMsg').className='msg err';
+  $('authMsg').textContent='Setup needed: paste your Supabase URL and key into index.html.';
+}else{
+  boot();
+}
+</script>
+</body>
+</html>
